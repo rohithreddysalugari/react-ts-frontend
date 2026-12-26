@@ -1,60 +1,64 @@
-import { useMemo, useState } from "react";
-import { AlertCircle, ChevronDown, ChevronRight, Star } from "lucide-react";
-import constants from "@/shared/constants";
+import { useMemo, useState } from "react"
+import { AlertCircle, ChevronDown, ChevronRight, Star } from "lucide-react"
+import constants from "@/shared/constants"
+import type { ColumnDef } from "@tanstack/react-table"
+import { DataTable } from "./data-table"
 
 const SEED_TRIPS: Trip[] = [
-      { tripId: "TRIP-2041", driverId: "DRV-88", driverName: "Ramesh K" },
-      { tripId: "TRIP-2042", driverId: "DRV-88", driverName: "Ramesh K" },
-      { tripId: "TRIP-2043", driverId: "DRV-12", driverName: "Suresh P" },
-    ]
+  { tripId: "TRIP-2041", driverId: "DRV-88", driverName: "Ramesh K" },
+  { tripId: "TRIP-2042", driverId: "DRV-88", driverName: "Ramesh K" },
+  { tripId: "TRIP-2043", driverId: "DRV-12", driverName: "Suresh P" },
+]
 
 export const TripFeedback = () => {
-  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [submissions, setSubmissions] = useState<Submission[]>([])
 
-  const [selectedTripId, setSelectedTripId] = useState<string>(constants.EMPTY_STRING);
-  const [rating, setRating] = useState<number>(0);
-  const [hoverRating, setHoverRating] = useState<number>(0);
-  const [onTime, setOnTime] = useState<boolean>(true);
-  const [comment, setComment] = useState<string>(constants.EMPTY_STRING);
-  const [formError, setFormError] = useState<string>(constants.EMPTY_STRING);
-  const [successMsg, setSuccessMsg] = useState<string>(constants.EMPTY_STRING);
+  const [selectedTripId, setSelectedTripId] = useState<string>(
+    constants.EMPTY_STRING
+  )
+  const [rating, setRating] = useState<number>(0)
+  const [hoverRating, setHoverRating] = useState<number>(0)
+  const [onTime, setOnTime] = useState<boolean>(true)
+  const [comment, setComment] = useState<string>(constants.EMPTY_STRING)
+  const [formError, setFormError] = useState<string>(constants.EMPTY_STRING)
+  const [successMsg, setSuccessMsg] = useState<string>(constants.EMPTY_STRING)
 
-  const [filter, setFilter] = useState<"ALL" | "LOW">("ALL");
-  const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"ALL" | "LOW">("ALL")
+  const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null)
 
   const submittedTripIds = useMemo(
     () => new Set(submissions.map((s) => s.tripId)),
     [submissions]
-  );
+  )
 
-  const isCommentTooLong = comment.length > constants.MAX_COMMENT;
+  const isCommentTooLong = comment.length > constants.MAX_COMMENT
   const canSubmit =
     Boolean(selectedTripId) &&
     rating >= 1 &&
     rating <= 5 &&
     !isCommentTooLong &&
-    !submittedTripIds.has(selectedTripId);
+    !submittedTripIds.has(selectedTripId)
 
   const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(constants.EMPTY_STRING);
-    setSuccessMsg(constants.EMPTY_STRING);
+    e.preventDefault()
+    setFormError(constants.EMPTY_STRING)
+    setSuccessMsg(constants.EMPTY_STRING)
 
     if (!selectedTripId) {
-      setFormError("Please select a trip.");
-      return;
+      setFormError("Please select a trip.")
+      return
     }
     if (submittedTripIds.has(selectedTripId)) {
-      setFormError(`Duplicate submission for ${selectedTripId} is blocked.`);
-      return;
+      setFormError(`Duplicate submission for ${selectedTripId} is blocked.`)
+      return
     }
     if (rating < 1 || rating > 5) {
-      setFormError("Please select a rating between 1 and 5 stars.");
-      return;
+      setFormError("Please select a rating between 1 and 5 stars.")
+      return
     }
     if (isCommentTooLong) {
-      setFormError(`Comment cannot exceed ${constants.MAX_COMMENT} characters.`);
-      return;
+      setFormError(`Comment cannot exceed ${constants.MAX_COMMENT} characters.`)
+      return
     }
 
     const newSubmission: Submission = {
@@ -63,83 +67,151 @@ export const TripFeedback = () => {
       onTime,
       comment: comment.trim() || undefined,
       submittedAt: new Date().toLocaleTimeString(),
-    };
+    }
 
-    setSubmissions((prev) => [newSubmission, ...prev]);
-    setSuccessMsg(`Feedback submitted for ${selectedTripId}.`);
+    setSubmissions((prev) => [newSubmission, ...prev])
+    setSuccessMsg(`Feedback submitted for ${selectedTripId}.`)
 
-    setSelectedTripId(constants.EMPTY_STRING);
-    setRating(0);
-    setHoverRating(0);
-    setOnTime(true);
-    setComment(constants.EMPTY_STRING);
-  };
+    setSelectedTripId(constants.EMPTY_STRING)
+    setRating(0)
+    setHoverRating(0)
+    setOnTime(true)
+    setComment(constants.EMPTY_STRING)
+  }
 
   const driverRows = useMemo(() => {
     const map = new Map<
       string,
       {
-        driverId: string;
-        driverName: string;
-        tripCount: number;
-        ratings: Submission[];
+        driverId: string
+        driverName: string
+        tripCount: number
+        ratings: Submission[]
       }
-    >();
+    >()
 
     for (const trip of SEED_TRIPS) {
-      const existing = map.get(trip.driverId);
+      const existing = map.get(trip.driverId)
       if (existing) {
-        existing.tripCount += 1;
+        existing.tripCount += 1
       } else {
         map.set(trip.driverId, {
           driverId: trip.driverId,
           driverName: trip.driverName,
           tripCount: 1,
           ratings: [],
-        });
+        })
       }
     }
 
     for (const sub of submissions) {
-      const trip = SEED_TRIPS.find((t) => t.tripId === sub.tripId);
+      const trip = SEED_TRIPS.find((t) => t.tripId === sub.tripId)
       if (trip) {
-        map.get(trip.driverId)?.ratings.push(sub);
+        map.get(trip.driverId)?.ratings.push(sub)
       }
     }
 
     return Array.from(map.values()).map((d) => {
-      const count = d.ratings.length;
+      const count = d.ratings.length
       const avg =
         count > 0
           ? d.ratings.reduce((acc, r) => acc + r.rating, 0) / count
-          : null;
+          : null
       return {
         ...d,
         ratingCount: count,
         avgRating: avg,
         isLow: avg !== null && avg < 3.5,
-      };
-    });
-  }, [submissions]);
+      }
+    })
+  }, [submissions])
 
   const filteredDrivers = useMemo(() => {
-    if (filter === "LOW") return driverRows.filter((d) => d.isLow);
-    return driverRows;
-  }, [driverRows, filter]);
+    if (filter === "LOW") return driverRows.filter((d) => d.isLow)
+    return driverRows
+  }, [driverRows, filter])
 
   const handleStarKeyDown = (e: React.KeyboardEvent, value: number) => {
     if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      setRating(value);
+      e.preventDefault()
+      setRating(value)
     }
-  };
+  }
 
-  const selectedTrip = SEED_TRIPS.find((t) => t.tripId === selectedTripId);
+  const selectedTrip = SEED_TRIPS.find((t) => t.tripId === selectedTripId)
+
+  // Inside TripFeedback:
+  const columns = useMemo<ColumnDef<(typeof driverRows)[number]>[]>(
+    () => [
+      {
+        id: "expand",
+        header: "",
+        cell: ({ row }) =>
+          expandedDriverId === row.original.driverId ? (
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          ),
+      },
+      {
+        accessorKey: "driverName",
+        header: "Driver",
+        cell: ({ row }) => (
+          <span className="font-medium">
+            {row.original.driverName}{" "}
+            <span className="text-xs font-normal text-muted-foreground">
+              ({row.original.driverId})
+            </span>
+          </span>
+        ),
+      },
+      {
+        accessorKey: "tripCount",
+        header: () => <div className="text-right">Trips</div>,
+        cell: ({ row }) => (
+          <div className="text-right">{row.original.tripCount}</div>
+        ),
+      },
+      {
+        accessorKey: "ratingCount",
+        header: () => <div className="text-right">Ratings</div>,
+        cell: ({ row }) => (
+          <div className="text-right">{row.original.ratingCount}</div>
+        ),
+      },
+      {
+        accessorKey: "avgRating",
+        header: () => <div className="text-right">Avg ★</div>,
+        cell: ({ row }) => {
+          const { avgRating, isLow } = row.original
+          return (
+            <div className="text-right">
+              {avgRating === null ? (
+                <span className="text-muted-foreground">—</span>
+              ) : (
+                <span className="inline-flex items-center gap-2">
+                  <span className="font-semibold">{avgRating.toFixed(2)}</span>
+                  {isLow && (
+                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                      Low
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+          )
+        },
+      },
+    ],
+    [expandedDriverId]
+  )
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <section className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm lg:col-span-5">
-        <h2 className="text-lg font-semibold tracking-tight">Submit Feedback</h2>
+        <h2 className="text-lg font-semibold tracking-tight">
+          Submit Feedback
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {selectedTrip
             ? `Driver: ${selectedTrip.driverName} (${selectedTrip.driverId})`
@@ -155,21 +227,27 @@ export const TripFeedback = () => {
               id="trip-select"
               value={selectedTripId}
               onChange={(e) => {
-                setSelectedTripId(e.target.value);
-                setFormError(constants.EMPTY_STRING);
-                setSuccessMsg(constants.EMPTY_STRING);
+                setSelectedTripId(e.target.value)
+                setFormError(constants.EMPTY_STRING)
+                setSuccessMsg(constants.EMPTY_STRING)
               }}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              <option value={constants.EMPTY_STRING}>-- Select a trip --</option>
+              <option value={constants.EMPTY_STRING}>
+                -- Select a trip --
+              </option>
               {SEED_TRIPS.map((trip) => {
-                const rated = submittedTripIds.has(trip.tripId);
+                const rated = submittedTripIds.has(trip.tripId)
                 return (
-                  <option key={trip.tripId} value={trip.tripId} disabled={rated}>
+                  <option
+                    key={trip.tripId}
+                    value={trip.tripId}
+                    disabled={rated}
+                  >
                     {trip.tripId} — {trip.driverName} ({trip.driverId})
                     {rated ? " [Already rated]" : constants.EMPTY_STRING}
                   </option>
-                );
+                )
               })}
             </select>
           </div>
@@ -185,7 +263,7 @@ export const TripFeedback = () => {
               onMouseLeave={() => setHoverRating(0)}
             >
               {[1, 2, 3, 4, 5].map((value) => {
-                const active = value <= (hoverRating || rating);
+                const active = value <= (hoverRating || rating)
                 return (
                   <button
                     key={value}
@@ -196,7 +274,7 @@ export const TripFeedback = () => {
                     onClick={() => setRating(value)}
                     onMouseEnter={() => setHoverRating(value)}
                     onKeyDown={(e) => handleStarKeyDown(e, value)}
-                    className="rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="rounded p-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
                     <Star
                       className={`h-7 w-7 transition-colors ${
@@ -206,7 +284,7 @@ export const TripFeedback = () => {
                       }`}
                     />
                   </button>
-                );
+                )
               })}
               {rating > 0 && (
                 <span className="ml-2 text-sm text-muted-foreground">
@@ -263,7 +341,7 @@ export const TripFeedback = () => {
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="Smooth ride, AC could be better..."
-              className={`flex w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 ${
+              className={`flex w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:outline-none ${
                 isCommentTooLong
                   ? "border-red-500 focus-visible:ring-red-500"
                   : "border-input focus-visible:ring-ring"
@@ -338,114 +416,51 @@ export const TripFeedback = () => {
         </div>
 
         <div className="mt-5 overflow-x-auto rounded-md border">
-          <table className="w-full text-sm">
-            <thead className="border-b bg-muted/50 text-left text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="w-8 px-3 py-2.5" />
-                <th className="px-4 py-2.5">Driver</th>
-                <th className="px-4 py-2.5 text-right">Trips</th>
-                <th className="px-4 py-2.5 text-right">Ratings</th>
-                <th className="px-4 py-2.5 text-right">Avg ★</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {filteredDrivers.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={5}
-                    className="px-4 py-8 text-center text-muted-foreground"
-                  >
-                    No drivers match this filter.
-                  </td>
-                </tr>
-              ) : (
-                filteredDrivers.map((d) => {
-                  const isExpanded = expandedDriverId === d.driverId;
-                  return (
-                    <>
-                      <tr
-                        key={d.driverId}
-                        onClick={() =>
-                          setExpandedDriverId(isExpanded ? null : d.driverId)
-                        }
-                        className="cursor-pointer transition-colors hover:bg-muted/40"
+          <DataTable
+            columns={columns}
+            data={filteredDrivers}
+            emptyMessage="No drivers match this filter."
+            onRowClick={(d) =>
+              setExpandedDriverId((prev) =>
+                prev === d.driverId ? null : d.driverId
+              )
+            }
+            isRowExpanded={(d) => expandedDriverId === d.driverId}
+            renderExpandedRow={(d) => (
+              <div className="px-6 py-3">
+                {d.ratings.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No ratings submitted for this driver yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {d.ratings.map((r: any) => (
+                      <li
+                        key={r.tripId}
+                        className="rounded-md border bg-background p-3 text-xs"
                       >
-                        <td className="px-3 py-3 text-muted-foreground">
-                          {isExpanded ? (
-                            <ChevronDown className="h-4 w-4" />
-                          ) : (
-                            <ChevronRight className="h-4 w-4" />
-                          )}
-                        </td>
-                        <td className="px-4 py-3 font-medium">
-                          {d.driverName}{" "}
-                          <span className="text-xs font-normal text-muted-foreground">
-                            ({d.driverId})
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">
+                            {r.tripId} — {r.rating} ★
                           </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">{d.tripCount}</td>
-                        <td className="px-4 py-3 text-right">{d.ratingCount}</td>
-                        <td className="px-4 py-3 text-right">
-                          {d.avgRating === null ? (
-                            <span className="text-muted-foreground">—</span>
-                          ) : (
-                            <span className="inline-flex items-center gap-2">
-                              <span className="font-semibold">
-                                {d.avgRating.toFixed(2)}
-                              </span>
-                              {d.isLow && (
-                                <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
-                                  Low
-                                </span>
-                              )}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-
-                      {isExpanded && (
-                        <tr key={`${d.driverId}-details`} className="bg-muted/20">
-                          <td colSpan={5} className="px-6 py-3">
-                            {d.ratings.length === 0 ? (
-                              <p className="text-xs text-muted-foreground">
-                                No ratings submitted for this driver yet.
-                              </p>
-                            ) : (
-                              <ul className="space-y-2">
-                                {d.ratings.map((r) => (
-                                  <li
-                                    key={r.tripId}
-                                    className="rounded-md border bg-background p-3 text-xs"
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="font-semibold">
-                                        {r.tripId} — {r.rating} ★
-                                      </span>
-                                      <span className="text-muted-foreground">
-                                        On time: {r.onTime ? "Yes" : "No"} •{" "}
-                                        {r.submittedAt}
-                                      </span>
-                                    </div>
-                                    {r.comment && (
-                                      <p className="mt-1 text-muted-foreground">
-                                        “{r.comment}”
-                                      </p>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </td>
-                        </tr>
-                      )}
-                    </>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                          <span className="text-muted-foreground">
+                            On time: {r.onTime ? "Yes" : "No"} • {r.submittedAt}
+                          </span>
+                        </div>
+                        {r.comment && (
+                          <p className="mt-1 text-muted-foreground">
+                            “{r.comment}”
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          />
         </div>
       </section>
     </div>
-  );
+  )
 }
