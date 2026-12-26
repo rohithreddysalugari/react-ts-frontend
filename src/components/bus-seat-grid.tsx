@@ -1,21 +1,21 @@
-import { useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Lock, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react"
+import { AlertTriangle, Check, Lock, X } from "lucide-react"
 
-type SeatOwner = "OTHER" | "ME" | null;
+type SeatOwner = "OTHER" | "ME" | null
 
 interface Seat {
-  seatNo: number;
-  bookedBy: SeatOwner;
+  seatNo: number
+  bookedBy: SeatOwner
 }
 
-const TOTAL_SEATS = 40;
-const INITIAL_OTHER_SEATS = [3, 7, 8, 12, 15, 19, 22, 26, 30, 31, 34];
+const TOTAL_SEATS = 40
+const INITIAL_OTHER_SEATS = [3, 7, 8, 12, 15, 19, 22, 26, 30, 31, 34]
 
 const createInitialSeats = (): Seat[] =>
   Array.from({ length: TOTAL_SEATS }, (_, i) => ({
     seatNo: i + 1,
     bookedBy: INITIAL_OTHER_SEATS.includes(i + 1) ? "OTHER" : null,
-  }));
+  }))
 
 const SEAT_CONFIG: Record<
   "FREE" | "OTHER" | "ME",
@@ -39,67 +39,67 @@ const SEAT_CONFIG: Record<
       "border-blue-600 bg-blue-600 text-white hover:bg-blue-700 ring-2 ring-blue-200",
     cue: "Checkmark",
   },
-};
+}
 
 export const BusSeatGrid = () => {
-  const [seats, setSeats] = useState<Seat[]>(createInitialSeats);
-  const [fullBusBanner, setFullBusBanner] = useState(false);
-  const [hint, setHint] = useState<string>("");
+  const [seats, setSeats] = useState<Seat[]>(createInitialSeats)
+  const [fullBusBanner, setFullBusBanner] = useState(false)
+  const [hint, setHint] = useState<string>("")
 
-  const lastClickRef = useRef<{ seatNo: number; ts: number } | null>(null);
+  const lastClickRef = useRef<{ seatNo: number; ts: number } | null>(null)
 
   const bookedCount = useMemo(
     () => seats.filter((s) => s.bookedBy !== null).length,
     [seats]
-  );
+  )
 
   const mySeats = useMemo(
     () => seats.filter((s) => s.bookedBy === "ME").map((s) => s.seatNo),
     [seats]
-  );
+  )
 
-  const occupancyPct = (bookedCount / TOTAL_SEATS) * 100;
+  const occupancyPct = (bookedCount / TOTAL_SEATS) * 100
 
   const zone = useMemo(() => {
     if (occupancyPct <= 60) {
       return {
         label: "GREEN ZONE (≤60%)",
         className: "border-emerald-300 bg-emerald-100 text-emerald-800",
-      };
+      }
     }
     if (occupancyPct <= 90) {
       return {
         label: "YELLOW ZONE (>60–90%)",
         className: "border-amber-300 bg-amber-100 text-amber-800",
-      };
+      }
     }
     return {
       label: "RED ZONE (>90%)",
       className: "border-red-300 bg-red-100 text-red-800",
-    };
-  }, [occupancyPct]);
+    }
+  }, [occupancyPct])
 
   const showHint = (msg: string) => {
-    setHint(msg);
+    setHint(msg)
     window.setTimeout(() => {
-      setHint((prev) => (prev === msg ? "" : prev));
-    }, 2200);
-  };
+      setHint((prev) => (prev === msg ? "" : prev))
+    }, 2200)
+  }
 
   const handleSeatClick = (seat: Seat) => {
-    const now = Date.now();
+    const now = Date.now()
     if (
       lastClickRef.current &&
       lastClickRef.current.seatNo === seat.seatNo &&
       now - lastClickRef.current.ts < 300
     ) {
-      return;
+      return
     }
-    lastClickRef.current = { seatNo: seat.seatNo, ts: now };
+    lastClickRef.current = { seatNo: seat.seatNo, ts: now }
 
     if (seat.bookedBy === "OTHER") {
-      showHint(`Seat #${String(seat.seatNo).padStart(2, "0")} is unavailable.`);
-      return;
+      showHint(`Seat #${String(seat.seatNo).padStart(2, "0")} is unavailable.`)
+      return
     }
 
     if (seat.bookedBy === "ME") {
@@ -107,37 +107,35 @@ export const BusSeatGrid = () => {
         prev.map((s) =>
           s.seatNo === seat.seatNo ? { ...s, bookedBy: null } : s
         )
-      );
-      setFullBusBanner(false);
-      return;
+      )
+      setFullBusBanner(false)
+      return
     }
 
-    const nextPct = ((bookedCount + 1) / TOTAL_SEATS) * 100;
+    const nextPct = ((bookedCount + 1) / TOTAL_SEATS) * 100
     if (nextPct > 99.5) {
-      setFullBusBanner(true);
-      return;
+      setFullBusBanner(true)
+      return
     }
 
     setSeats((prev) =>
-      prev.map((s) =>
-        s.seatNo === seat.seatNo ? { ...s, bookedBy: "ME" } : s
-      )
-    );
-  };
+      prev.map((s) => (s.seatNo === seat.seatNo ? { ...s, bookedBy: "ME" } : s))
+    )
+  }
 
   const cancelMySeat = (seatNo: number) => {
     setSeats((prev) =>
       prev.map((s) => (s.seatNo === seatNo ? { ...s, bookedBy: null } : s))
-    );
-    setFullBusBanner(false);
-  };
+    )
+    setFullBusBanner(false)
+  }
 
   const clearAllMySeats = () => {
     setSeats((prev) =>
       prev.map((s) => (s.bookedBy === "ME" ? { ...s, bookedBy: null } : s))
-    );
-    setFullBusBanner(false);
-  };
+    )
+    setFullBusBanner(false)
+  }
 
   return (
     <div className="space-y-4">
@@ -181,15 +179,15 @@ export const BusSeatGrid = () => {
             </span>
           </div>
 
-          <div className="mt-6 grid grid-cols-4 gap-2.5 sm:grid-cols-8">
+          <div className="mt-6 grid h-[400px] grid-cols-4 gap-2.5 sm:grid-cols-8">
             {seats.map((seat) => {
               const stateKey =
                 seat.bookedBy === "OTHER"
                   ? "OTHER"
                   : seat.bookedBy === "ME"
                     ? "ME"
-                    : "FREE";
-              const config = SEAT_CONFIG[stateKey];
+                    : "FREE"
+              const config = SEAT_CONFIG[stateKey]
 
               return (
                 <button
@@ -197,18 +195,21 @@ export const BusSeatGrid = () => {
                   type="button"
                   aria-label={`Seat ${seat.seatNo} — ${config.label}`}
                   onClick={() => handleSeatClick(seat)}
-                  className={`flex h-12 flex-col items-center justify-center rounded-md border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${config.className}`}
+                  className={`flex h-12 flex-col items-center justify-center rounded-md border text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${config.className}`}
                 >
                   <span>{String(seat.seatNo).padStart(2, "0")}</span>
                   {stateKey === "ME" && <Check className="h-3 w-3" />}
                   {stateKey === "OTHER" && <Lock className="h-3 w-3" />}
                 </button>
-              );
+              )
             })}
           </div>
 
           {hint && (
-            <p className="mt-3 text-xs font-medium text-amber-700" role="status">
+            <p
+              className="mt-3 text-xs font-medium text-amber-700"
+              role="status"
+            >
               {hint}
             </p>
           )}
@@ -228,8 +229,8 @@ export const BusSeatGrid = () => {
           </div>
         </section>
 
-        <section className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm lg:col-span-4">
-          <div className="flex items-center justify-between">
+        <section className="flex max-h-[500px] flex-col rounded-lg border bg-card p-6 text-card-foreground shadow-sm lg:col-span-4">
+          <div className="flex shrink-0 items-center justify-between">
             <h3 className="text-base font-semibold">
               My Seats ({mySeats.length})
             </h3>
@@ -249,7 +250,7 @@ export const BusSeatGrid = () => {
               Click any available seat on the grid to reserve it.
             </p>
           ) : (
-            <ul className="mt-4 space-y-2">
+            <ul className="mt-4 flex-1 space-y-2 overflow-y-auto pr-1">
               {mySeats.map((seatNo) => (
                 <li
                   key={seatNo}
@@ -272,5 +273,5 @@ export const BusSeatGrid = () => {
         </section>
       </div>
     </div>
-  );
+  )
 }
