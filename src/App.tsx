@@ -1,19 +1,24 @@
-import { useState } from "react";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { AppSidebar, type AssignmentId } from "@/components/app-sidebar";
-import { Separator } from "@/components/ui/separator";
-import { TripFeedback } from "./components/trip-feedback";
-import { BusSeatGrid } from "./components/bus-seat-grid";
+import { useState } from "react"
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar"
+import { AppSidebar, type AssignmentId } from "@/components/app-sidebar"
+import { Separator } from "@/components/ui/separator"
+import { TripFeedback } from "./components/trip-feedback"
+import { BusSeatGrid } from "./components/bus-seat-grid"
+import { AlertConsole } from "./components/alert-console"
 
 const TITLES: Record<AssignmentId, string> = {
   A: "A — Trip Feedback UI",
   B: "B — Interactive Bus Seat Grid",
   C: "C — Alert Console",
   D: "D — Visitor Registration Wizard",
-};
+}
 
 export default function App() {
-  const [active, setActive] = useState<AssignmentId>("A");
+  const [active, setActive] = useState<AssignmentId>("A")
 
   return (
     <SidebarProvider>
@@ -30,10 +35,10 @@ export default function App() {
             <TripFeedback />
           </div>
           <div className={active === "B" ? "block" : "hidden"}>
-            { <BusSeatGrid /> }
+            {<BusSeatGrid />}
           </div>
           <div className={active === "C" ? "block" : "hidden"}>
-            {/* <AlertConsole /> */}
+            {<AlertConsole />}
           </div>
           <div className={active === "D" ? "block" : "hidden"}>
             {/* <VisitorWizard /> */}
@@ -41,5 +46,5 @@ export default function App() {
         </main>
       </SidebarInset>
     </SidebarProvider>
-  );
+  )
 }
