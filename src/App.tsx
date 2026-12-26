@@ -3,6 +3,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { AppSidebar, type AssignmentId } from "@/components/app-sidebar";
 import { Separator } from "@/components/ui/separator";
 import { TripFeedback } from "./components/trip-feedback";
+import { BusSeatGrid } from "./components/bus-seat-grid";
 
 const TITLES: Record<AssignmentId, string> = {
   A: "A — Trip Feedback UI",
@@ -29,7 +30,7 @@ export default function App() {
             <TripFeedback />
           </div>
           <div className={active === "B" ? "block" : "hidden"}>
-            {/* <BusSeatGrid /> */}
+            { <BusSeatGrid /> }
           </div>
           <div className={active === "C" ? "block" : "hidden"}>
             {/* <AlertConsole /> */}
