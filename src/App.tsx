@@ -2,6 +2,7 @@ import { useState } from "react";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar, type AssignmentId } from "@/components/app-sidebar";
 import { Separator } from "@/components/ui/separator";
+import { TripFeedback } from "./components/trip-feedback";
 
 const TITLES: Record<AssignmentId, string> = {
   A: "A — Trip Feedback UI",
@@ -25,7 +26,7 @@ export default function App() {
 
         <main className="flex-1 p-4 md:p-6">
           <div className={active === "A" ? "block" : "hidden"}>
-            {/* <TripFeedback /> */}
+            <TripFeedback />
           </div>
           <div className={active === "B" ? "block" : "hidden"}>
             {/* <BusSeatGrid /> */}
