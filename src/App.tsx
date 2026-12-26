@@ -1,21 +1,43 @@
-import { Button } from "@/components/ui/button"
+import { useState } from "react";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { AppSidebar, type AssignmentId } from "@/components/app-sidebar";
+import { Separator } from "@/components/ui/separator";
 
-export function App() {
+const TITLES: Record<AssignmentId, string> = {
+  A: "A — Trip Feedback UI",
+  B: "B — Interactive Bus Seat Grid",
+  C: "C — Alert Console",
+  D: "D — Visitor Registration Wizard",
+};
+
+export default function App() {
+  const [active, setActive] = useState<AssignmentId>("A");
+
   return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
-        </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
-        </div>
-      </div>
-    </div>
-  )
-}
+    <SidebarProvider>
+      <AppSidebar active={active} onSelect={setActive} />
+      <SidebarInset>
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 h-4" />
+          <h1 className="text-sm font-medium">{TITLES[active]}</h1>
+        </header>
 
-export default App
+        <main className="flex-1 p-4 md:p-6">
+          <div className={active === "A" ? "block" : "hidden"}>
+            {/* <TripFeedback /> */}
+          </div>
+          <div className={active === "B" ? "block" : "hidden"}>
+            {/* <BusSeatGrid /> */}
+          </div>
+          <div className={active === "C" ? "block" : "hidden"}>
+            {/* <AlertConsole /> */}
+          </div>
+          <div className={active === "D" ? "block" : "hidden"}>
+            {/* <VisitorWizard /> */}
+          </div>
+        </main>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
