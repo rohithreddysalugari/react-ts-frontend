@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator"
 import { TripFeedback } from "./components/trip-feedback"
 import { BusSeatGrid } from "./components/bus-seat-grid"
 import { AlertConsole } from "./components/alert-console"
+import { VisitorWizard } from "./components/visitor-wizard"
 
 const TITLES: Record<AssignmentId, string> = {
   A: "A — Trip Feedback UI",
@@ -41,7 +42,7 @@ export default function App() {
             {<AlertConsole />}
           </div>
           <div className={active === "D" ? "block" : "hidden"}>
-            {/* <VisitorWizard /> */}
+            {<VisitorWizard />}
           </div>
         </main>
       </SidebarInset>
