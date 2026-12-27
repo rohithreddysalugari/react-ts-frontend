@@ -60,3 +60,6 @@ type AlertItem = {
   createdAt: string
   history: HistoryEntry[]
 }
+
+type VisitState =
+  "PENDING" | "APPROVED" | "DENIED" | "CHECKED_IN" | "CHECKED_OUT"

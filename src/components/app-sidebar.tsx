@@ -121,7 +121,7 @@ export function AppSidebar({ active, onSelect }: AppSidebarProps) {
                         </span>
                       </div>
                     </SidebarMenuButton>
-                    <SidebarMenuBadge
+                    {/* <SidebarMenuBadge
                       className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
                         isSelected
                           ? item.badgeActive
@@ -129,7 +129,7 @@ export function AppSidebar({ active, onSelect }: AppSidebarProps) {
                       }`}
                     >
                       {item.id}
-                    </SidebarMenuBadge>
+                    </SidebarMenuBadge> */}
                   </SidebarMenuItem>
                 );
               })}

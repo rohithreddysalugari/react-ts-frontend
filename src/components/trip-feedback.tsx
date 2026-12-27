@@ -8,15 +8,23 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form"
 import constants from "@/shared/constants"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
-import { AlertCircle, ChevronDown, ChevronRight, Star } from "lucide-react"
+import { ChevronDown, ChevronRight, Star } from "lucide-react"
 import { useMemo, useState } from "react"
-import { Controller, useForm } from "react-hook-form"
+import { useForm } from "react-hook-form"
+import { toast } from "sonner"
 import { z } from "zod"
 import { DataTable } from "./data-table"
-import { toast } from "sonner"
 
 const feedbackSchema = z.object({
   tripId: z.string().min(1, "Please select a trip."),
@@ -24,10 +32,13 @@ const feedbackSchema = z.object({
   onTime: z.boolean(),
   comment: z
     .string()
-    .max(constants.MAX_COMMENT, `Comment cannot exceed ${constants.MAX_COMMENT} characters.`)
+    .max(
+      constants.MAX_COMMENT,
+      `Comment cannot exceed ${constants.MAX_COMMENT} characters.`
+    )
     .optional(),
 })
- 
+
 type FeedbackFormValues = z.infer<typeof feedbackSchema>
 
 const SEED_TRIPS: Trip[] = [
@@ -42,16 +53,11 @@ export const TripFeedback = () => {
     null
   )
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [submissions, setSubmissions] = useState<Submission[]>([])
+  const [filter, setFilter] = useState<"ALL" | "LOW">("ALL")
+  const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null)
 
-  const {
-    control,
-    handleSubmit,
-    watch,
-    reset,
-    setError,
-    clearErrors,
-    formState: { errors, isValid },
-  } = useForm<FeedbackFormValues>({
+  const form = useForm<FeedbackFormValues>({
     resolver: zodResolver(feedbackSchema),
     mode: "onChange",
     defaultValues: {
@@ -62,13 +68,23 @@ export const TripFeedback = () => {
     },
   })
 
-  const comment = watch("comment") ?? constants.EMPTY_STRING
+  const [tripIdVal, ratingVal, commentVal] = form.watch([
+    "tripId",
+    "rating",
+    "comment",
+  ])
+  const comment = commentVal ?? constants.EMPTY_STRING
   const isCommentTooLong = comment.length > constants.MAX_COMMENT
-  const selectedTrip = SEED_TRIPS.find((t) => t.tripId === watch("tripId"))
+  const selectedTrip = SEED_TRIPS.find((t) => t.tripId === tripIdVal)
+
+  const submittedTripIds = useMemo(
+    () => new Set(submissions.map((s) => s.tripId)),
+    [submissions]
+  )
 
   const onValidSubmit = (values: FeedbackFormValues) => {
     if (submittedTripIds.has(values.tripId)) {
-      setError("tripId", {
+      form.setError("tripId", {
         message: `Duplicate submission for ${values.tripId} is blocked.`,
       })
       return
@@ -96,7 +112,7 @@ export const TripFeedback = () => {
     setConfirmOpen(false)
     setHoverRating(0)
 
-    reset({
+    form.reset({
       tripId: constants.EMPTY_STRING,
       rating: 0,
       onTime: true,
@@ -114,16 +130,6 @@ export const TripFeedback = () => {
       onChange(value)
     }
   }
-
-  const [submissions, setSubmissions] = useState<Submission[]>([])
-
-  const [filter, setFilter] = useState<"ALL" | "LOW">("ALL")
-  const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null)
-
-  const submittedTripIds = useMemo(
-    () => new Set(submissions.map((s) => s.tripId)),
-    [submissions]
-  )
 
   const driverRows = useMemo(() => {
     const map = new Map<
@@ -254,186 +260,190 @@ export const TripFeedback = () => {
             : "Select a completed trip to rate your driver."}
         </p>
 
-        <form
-          onSubmit={handleSubmit(onValidSubmit)}
-          className="mt-5 space-y-5"
-          noValidate
-        >
-          <div className="space-y-1.5">
-            <label htmlFor="trip-select" className="text-sm font-medium">
-              Trip <span className="text-red-500">*</span>
-            </label>
-            <Controller
-              name="tripId"
-              control={control}
-              render={({ field }) => (
-                <select
-                  id="trip-select"
-                  {...field}
-                  onChange={(e) => {
-                    field.onChange(e.target.value)
-                    clearErrors("tripId")
-                  }}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  <option value={constants.EMPTY_STRING}>
-                    -- Select a trip --
-                  </option>
-                  {SEED_TRIPS.map((trip) => {
-                    const rated = submittedTripIds.has(trip.tripId)
-                    return (
-                      <option
-                        key={trip.tripId}
-                        value={trip.tripId}
-                        disabled={rated}
-                      >
-                        {trip.tripId} — {trip.driverName} ({trip.driverId})
-                        {rated ? " [Already rated]" : constants.EMPTY_STRING}
-                      </option>
-                    )
-                  })}
-                </select>
-              )}
-            />
-            {errors.tripId && (
-              <p className="text-xs text-red-600">{errors.tripId.message}</p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-sm font-medium">
-              Overall rating <span className="text-red-500">*</span>
-            </span>
-            <Controller
-              name="rating"
-              control={control}
-              render={({ field }) => (
-                <div
-                  className="flex items-center gap-1.5"
-                  role="radiogroup"
-                  aria-label="Driver rating"
-                  onMouseLeave={() => setHoverRating(0)}
-                >
-                  {[1, 2, 3, 4, 5].map((value) => {
-                    const active = value <= (hoverRating || field.value)
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={field.value === value}
-                        aria-label={`${value} star${value > 1 ? "s" : constants.EMPTY_STRING}`}
-                        onClick={() => field.onChange(value)}
-                        onMouseEnter={() => setHoverRating(value)}
-                        onKeyDown={(e) =>
-                          handleStarKeyDown(e, value, field.onChange)
-                        }
-                        className="rounded p-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      >
-                        <Star
-                          className={`h-7 w-7 transition-colors ${
-                            active
-                              ? "fill-amber-400 text-amber-400"
-                              : "fill-transparent text-muted-foreground"
-                          }`}
-                        />
-                      </button>
-                    )
-                  })}
-                  {watch("rating") > 0 && (
-                    <span className="ml-2 text-sm text-muted-foreground">
-                      {watch("rating")}/5
-                    </span>
-                  )}
-                </div>
-              )}
-            />
-            {errors.rating && (
-              <p className="text-xs text-red-600">{errors.rating.message}</p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-sm font-medium">Was the driver on time?</span>
-            <Controller
-              name="onTime"
-              control={control}
-              render={({ field }) => (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => field.onChange(true)}
-                    className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
-                      field.value
-                        ? "border-emerald-600 bg-emerald-600 text-white"
-                        : "border-input bg-background text-foreground hover:bg-accent"
-                    }`}
-                  >
-                    Yes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => field.onChange(false)}
-                    className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
-                      !field.value
-                        ? "border-red-600 bg-red-600 text-white"
-                        : "border-input bg-background text-foreground hover:bg-accent"
-                    }`}
-                  >
-                    No
-                  </button>
-                </div>
-              )}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="comment" className="text-sm font-medium">
-                Comments (optional)
-              </label>
-              <span
-                className={`text-xs font-medium ${
-                  isCommentTooLong ? "text-red-600" : "text-muted-foreground"
-                }`}
-              >
-                {comment.length}/{constants.MAX_COMMENT}
-              </span>
-            </div>
-            <Controller
-              name="comment"
-              control={control}
-              render={({ field }) => (
-                <textarea
-                  id="comment"
-                  rows={3}
-                  {...field}
-                  value={field.value ?? constants.EMPTY_STRING}
-                  placeholder="Smooth ride, AC could be better..."
-                  className={`flex w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:outline-none ${
-                    isCommentTooLong
-                      ? "border-red-500 focus-visible:ring-red-500"
-                      : "border-input focus-visible:ring-ring"
-                  }`}
-                />
-              )}
-            />
-            {errors.comment && (
-              <p className="flex items-center gap-1 text-xs text-red-600">
-                <AlertCircle className="h-3.5 w-3.5" />
-                {errors.comment.message}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={!isValid || submittedTripIds.has(watch("tripId"))}
-            className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+        <Form {...form}>
+          <form
+            onSubmit={form.handleSubmit(onValidSubmit)}
+            className="mt-5 space-y-5"
+            noValidate
           >
-            Submit Feedback
-          </button>
-        </form>
+            <FormField
+              control={form.control}
+              name="tripId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    Trip <span className="text-red-500">*</span>
+                  </FormLabel>
+                  <FormControl>
+                    <select
+                      {...field}
+                      onChange={(e) => {
+                        field.onChange(e.target.value)
+                        form.clearErrors("tripId")
+                      }}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      <option value={constants.EMPTY_STRING}>
+                        -- Select a trip --
+                      </option>
+                      {SEED_TRIPS.map((trip) => {
+                        const rated = submittedTripIds.has(trip.tripId)
+                        return (
+                          <option
+                            key={trip.tripId}
+                            value={trip.tripId}
+                            disabled={rated}
+                          >
+                            {trip.tripId} — {trip.driverName} ({trip.driverId})
+                            {rated
+                              ? " [Already rated]"
+                              : constants.EMPTY_STRING}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="rating"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    Overall rating <span className="text-red-500">*</span>
+                  </FormLabel>
+                  <FormControl>
+                    <div
+                      className="flex items-center gap-1.5"
+                      role="radiogroup"
+                      aria-label="Driver rating"
+                      onMouseLeave={() => setHoverRating(0)}
+                    >
+                      {[1, 2, 3, 4, 5].map((value) => {
+                        const active = value <= (hoverRating || field.value)
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            role="radio"
+                            aria-checked={field.value === value}
+                            aria-label={`${value} star${value > 1 ? "s" : constants.EMPTY_STRING}`}
+                            onClick={() => field.onChange(value)}
+                            onMouseEnter={() => setHoverRating(value)}
+                            onKeyDown={(e) =>
+                              handleStarKeyDown(e, value, field.onChange)
+                            }
+                            className="rounded p-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                          >
+                            <Star
+                              className={`h-7 w-7 transition-colors ${
+                                active
+                                  ? "fill-amber-400 text-amber-400"
+                                  : "fill-transparent text-muted-foreground"
+                              }`}
+                            />
+                          </button>
+                        )
+                      })}
+                      {ratingVal > 0 && (
+                        <span className="ml-2 text-sm text-muted-foreground">
+                          {ratingVal}/5
+                        </span>
+                      )}
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="onTime"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Was the driver on time?</FormLabel>
+                  <FormControl>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => field.onChange(true)}
+                        className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
+                          field.value
+                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            : "border-input bg-background text-foreground hover:bg-accent"
+                        }`}
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => field.onChange(false)}
+                        className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
+                          !field.value
+                            ? "border-red-600 bg-red-600 text-white"
+                            : "border-input bg-background text-foreground hover:bg-accent"
+                        }`}
+                      >
+                        No
+                      </button>
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="comment"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center justify-between">
+                    <FormLabel>Comments (optional)</FormLabel>
+                    <span
+                      className={`text-xs font-medium ${
+                        isCommentTooLong
+                          ? "text-red-600"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {comment.length}/{constants.MAX_COMMENT}
+                    </span>
+                  </div>
+                  <FormControl>
+                    <textarea
+                      rows={3}
+                      {...field}
+                      value={field.value ?? constants.EMPTY_STRING}
+                      placeholder="Smooth ride, AC could be better..."
+                      className={`flex w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus-visible:ring-2 focus-visible:outline-none ${
+                        isCommentTooLong
+                          ? "border-red-500 focus-visible:ring-red-500"
+                          : "border-input focus-visible:ring-ring"
+                      }`}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <button
+              type="submit"
+              disabled={
+                !form.formState.isValid || submittedTripIds.has(tripIdVal)
+              }
+              className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Submit Feedback
+            </button>
+          </form>
+        </Form>
 
         <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <AlertDialogContent>
@@ -542,7 +552,7 @@ export const TripFeedback = () => {
                   </p>
                 ) : (
                   <ul className="space-y-2">
-                    {d.ratings.map((r: any) => (
+                    {d.ratings.map((r: Submission) => (
                       <li
                         key={r.tripId}
                         className="rounded-md border bg-background p-3 text-xs"

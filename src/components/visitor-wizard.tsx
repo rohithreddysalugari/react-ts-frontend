@@ -1,11 +1,33 @@
 import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
+import { useForm } from "react-hook-form"
+import { z } from "zod"
+import { zodResolver } from "@hookform/resolvers/zod"
 import { Check, Pencil, Search } from "lucide-react"
+import { toast } from "sonner"
 import { DataTable } from "./data-table"
 import constants from "@/shared/constants"
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "./ui/form"
 
-type VisitState =
-  "PENDING" | "APPROVED" | "DENIED" | "CHECKED_IN" | "CHECKED_OUT"
+interface Host {
+  id: string
+  name: string
+}
+
+interface VisitRecord {
+  id: string
+  visitor: { name: string; contact: string }
+  purpose: string
+  hostEmployee: string
+  state: VisitState
+}
 
 const SEED_HOSTS: Host[] = [
   { id: "EMP-77", name: "Manish R" },
@@ -13,13 +35,28 @@ const SEED_HOSTS: Host[] = [
   { id: "EMP-52", name: "Dheeraj S" },
 ]
 
-const STATE_CHIP: any = {
+const STATE_CHIP: Record<VisitState, string> = {
   PENDING: "bg-amber-100 text-amber-800 border-amber-200",
   APPROVED: "bg-emerald-100 text-emerald-800 border-emerald-200",
   DENIED: "bg-red-100 text-red-800 border-red-200",
   CHECKED_IN: "bg-blue-100 text-blue-800 border-blue-200",
   CHECKED_OUT: "bg-slate-200 text-slate-700 border-slate-300",
 }
+
+const visitorSchema = z.object({
+  name: z.string().trim().min(3, "Name is required (min 3 characters)."),
+  contact: z
+    .string()
+    .trim()
+    .regex(
+      constants.PHONE_REGEX,
+      "Enter 10 digits with optional +91 prefix (no spaces or dashes)."
+    ),
+  purpose: z.string().min(1, "Please select a purpose."),
+  hostId: z.string().min(1, "Please select a host employee."),
+})
+
+type VisitorFormValues = z.infer<typeof visitorSchema>
 
 export const VisitorWizard = () => {
   const [visits, setVisits] = useState<VisitRecord[]>([
@@ -33,26 +70,35 @@ export const VisitorWizard = () => {
   ])
 
   const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [name, setName] = useState(constants.EMPTY_STRING)
-  const [contact, setContact] = useState(constants.EMPTY_STRING)
-  const [nameTouched, setNameTouched] = useState(false)
-  const [contactTouched, setContactTouched] = useState(false)
-
-  const [purpose, setPurpose] = useState(constants.EMPTY_STRING)
   const [hostQuery, setHostQuery] = useState(constants.EMPTY_STRING)
-  const [hostId, setHostId] = useState(constants.EMPTY_STRING)
-
   const [tab, setTab] = useState<"ALL" | "PENDING" | "ON_PREMISES">("ALL")
+
+  const form = useForm<VisitorFormValues>({
+    resolver: zodResolver(visitorSchema),
+    mode: "onChange",
+    defaultValues: {
+      name: constants.EMPTY_STRING,
+      contact: constants.EMPTY_STRING,
+      purpose: constants.EMPTY_STRING,
+      hostId: constants.EMPTY_STRING,
+    },
+  })
+
+  const [nameVal, contactVal, purposeVal, hostIdVal] = form.watch([
+    "name",
+    "contact",
+    "purpose",
+    "hostId",
+  ])
 
   const hostNameMap = useMemo(
     () => new Map(SEED_HOSTS.map((h) => [h.id, h.name])),
     []
   )
 
-  const nameValid = name.trim().length >= 3
-  const contactValid = constants.PHONE_REGEX.test(contact.trim())
-  const step1Valid = nameValid && contactValid
-  const step2Valid = Boolean(purpose) && Boolean(hostId)
+  const step1Valid =
+    nameVal.trim().length >= 3 && constants.PHONE_REGEX.test(contactVal.trim())
+  const step2Valid = Boolean(purposeVal) && Boolean(hostIdVal)
 
   const filteredHosts = useMemo(() => {
     const q = hostQuery.trim().toLowerCase()
@@ -62,8 +108,8 @@ export const VisitorWizard = () => {
     )
   }, [hostQuery])
 
-  const selectedHost = hostId
-    ? (SEED_HOSTS.find((h) => h.id === hostId) ?? null)
+  const selectedHost = hostIdVal
+    ? (SEED_HOSTS.find((h) => h.id === hostIdVal) ?? null)
     : null
 
   const counts = useMemo(
@@ -83,28 +129,37 @@ export const VisitorWizard = () => {
     return visits
   }, [visits, tab])
 
-  const handleSubmit = () => {
-    if (!step1Valid || !step2Valid) return
+  const handleNextFromStep1 = async () => {
+    const valid = await form.trigger(["name", "contact"])
+    if (valid) setStep(2)
+  }
 
+  const handleNextFromStep2 = async () => {
+    const valid = await form.trigger(["purpose", "hostId"])
+    if (valid) setStep(3)
+  }
+
+  const onSubmit = (values: VisitorFormValues) => {
     const nextNum = 3301 + visits.length
     const newVisit: VisitRecord = {
       id: `V-${nextNum}`,
-      visitor: { name: name.trim(), contact: contact.trim() },
-      purpose,
-      hostEmployee: hostId,
+      visitor: { name: values.name.trim(), contact: values.contact.trim() },
+      purpose: values.purpose,
+      hostEmployee: values.hostId,
       state: "PENDING",
     }
 
     setVisits((prev) => [newVisit, ...prev])
+    toast.success(`Visitor ${newVisit.id} registered as PENDING`)
 
+    form.reset({
+      name: constants.EMPTY_STRING,
+      contact: constants.EMPTY_STRING,
+      purpose: constants.EMPTY_STRING,
+      hostId: constants.EMPTY_STRING,
+    })
+    setHostQuery(constants.EMPTY_STRING)
     setStep(1)
-    setName("")
-    setContact("")
-    setNameTouched(false)
-    setContactTouched(false)
-    setPurpose("")
-    setHostQuery("")
-    setHostId("")
   }
 
   const transitionVisit = (id: string, nextState: VisitState) => {
@@ -126,6 +181,7 @@ export const VisitorWizard = () => {
         return v
       })
     )
+    toast.info(`${id} moved to ${nextState}`)
   }
 
   const columns = useMemo<ColumnDef<VisitRecord>[]>(
@@ -174,15 +230,16 @@ export const VisitorWizard = () => {
       {
         accessorKey: "state",
         header: "State",
-        cell: ({ row }) => (
-          <span
-            className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-              STATE_CHIP[row?.original?.state]
-            }`}
-          >
-            {row.original.state}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const state: VisitState = row.original.state
+          return (
+            <span
+              className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATE_CHIP[state]}`}
+            >
+              {state}
+            </span>
+          )
+        },
       },
       {
         id: "actions",
@@ -281,231 +338,257 @@ export const VisitorWizard = () => {
           })}
         </div>
 
-        {step === 1 && (
-          <div className="mt-6 space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="visitor-name" className="text-sm font-medium">
-                Full name <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="visitor-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onBlur={() => setNameTouched(true)}
-                placeholder="e.g. Priya Sharma"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              />
-              {nameTouched && !nameValid && (
-                <p className="text-xs text-red-600">
-                  Name is required (min 3 characters).
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="visitor-contact" className="text-sm font-medium">
-                Contact number <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="visitor-contact"
-                type="text"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                onBlur={() => setContactTouched(true)}
-                placeholder="+919812341234 or 9812341234"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              />
-              {contactTouched && !contactValid && (
-                <p className="text-xs text-red-600">
-                  Enter 10 digits with optional +91 prefix (no spaces or
-                  dashes).
-                </p>
-              )}
-            </div>
-
-            <div className="pt-2">
-              <button
-                type="button"
-                disabled={!step1Valid}
-                onClick={() => setStep(2)}
-                className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 2 && (
-          <div className="mt-6 space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="visit-purpose" className="text-sm font-medium">
-                Purpose of visit <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="visit-purpose"
-                value={purpose}
-                onChange={(e) => setPurpose(e.target.value)}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <option value="">-- Select purpose --</option>
-                {constants.PURPOSES.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="host-search" className="text-sm font-medium">
-                Host employee <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="host-search"
-                  type="text"
-                  value={hostQuery}
-                  onChange={(e) => setHostQuery(e.target.value)}
-                  placeholder="Type to search hosts..."
-                  className="flex h-10 w-full rounded-md border border-input bg-background py-2 pr-3 pl-9 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <Form {...form}>
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            className="mt-6 space-y-4"
+            noValidate
+          >
+            {step === 1 && (
+              <>
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }: any) => (
+                    <FormItem>
+                      <FormLabel>
+                        Full name <span className="text-red-500">*</span>
+                      </FormLabel>
+                      <FormControl>
+                        <input
+                          {...field}
+                          type="text"
+                          placeholder="e.g. Priya Sharma"
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
                 />
-              </div>
 
-              <div className="max-h-40 overflow-y-auto rounded-md border">
-                {filteredHosts.length === 0 ? (
-                  <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-                    no hosts found
-                  </p>
-                ) : (
-                  <ul className="divide-y">
-                    {filteredHosts.map((h) => {
-                      const selected = hostId === h.id
-                      return (
-                        <li key={h.id}>
-                          <button
-                            type="button"
-                            onClick={() => setHostId(h.id)}
-                            className={`flex w-full items-center justify-between px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/60 ${
-                              selected ? "bg-muted font-medium" : ""
-                            }`}
-                          >
-                            <span>
-                              {h.name}{" "}
-                              <span className="text-xs text-muted-foreground">
-                                ({h.id})
-                              </span>
-                            </span>
-                            {selected && (
-                              <Check className="h-4 w-4 text-emerald-600" />
-                            )}
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </div>
-            </div>
+                <FormField
+                  control={form.control}
+                  name="contact"
+                  render={({ field }: any) => (
+                    <FormItem>
+                      <FormLabel>
+                        Contact number <span className="text-red-500">*</span>
+                      </FormLabel>
+                      <FormControl>
+                        <input
+                          {...field}
+                          type="text"
+                          placeholder="+919812341234 or 9812341234"
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="inline-flex h-10 flex-1 items-center justify-center rounded-md border px-4 text-sm font-medium hover:bg-accent"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                disabled={!step2Valid}
-                onClick={() => setStep(3)}
-                className="inline-flex h-10 flex-1 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="mt-6 space-y-4">
-            <div className="rounded-md border p-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Visitor Details
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                >
-                  <Pencil className="h-3 w-3" /> Edit
-                </button>
-              </div>
-              <dl className="mt-2 space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Name</dt>
-                  <dd className="font-medium">{name.trim()}</dd>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    disabled={!step1Valid}
+                    onClick={handleNextFromStep1}
+                    className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Next
+                  </button>
                 </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Contact</dt>
-                  <dd className="font-medium">{contact.trim()}</dd>
-                </div>
-              </dl>
-            </div>
+              </>
+            )}
 
-            <div className="rounded-md border p-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Visit Details
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                >
-                  <Pencil className="h-3 w-3" /> Edit
-                </button>
-              </div>
-              <dl className="mt-2 space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Purpose</dt>
-                  <dd className="font-medium">{purpose}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Host</dt>
-                  <dd className="font-medium">
-                    {selectedHost
-                      ? `${selectedHost.name} (${selectedHost.id})`
-                      : hostId}
-                  </dd>
-                </div>
-              </dl>
-            </div>
+            {step === 2 && (
+              <>
+                <FormField
+                  control={form.control}
+                  name="purpose"
+                  render={({ field }: any) => (
+                    <FormItem>
+                      <FormLabel>
+                        Purpose of visit <span className="text-red-500">*</span>
+                      </FormLabel>
+                      <FormControl>
+                        <select
+                          {...field}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                          <option value={constants.EMPTY_STRING}>
+                            -- Select purpose --
+                          </option>
+                          {constants.PURPOSES.map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="inline-flex h-10 flex-1 items-center justify-center rounded-md border px-4 text-sm font-medium hover:bg-accent"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={handleSubmit}
-                className="inline-flex h-10 flex-1 items-center justify-center rounded-md bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700"
-              >
-                Submit → PENDING
-              </button>
-            </div>
-          </div>
-        )}
+                <FormField
+                  control={form.control}
+                  name="hostId"
+                  render={({ field }: any) => (
+                    <FormItem>
+                      <FormLabel>
+                        Host employee <span className="text-red-500">*</span>
+                      </FormLabel>
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" />
+                        <input
+                          type="text"
+                          value={hostQuery}
+                          onChange={(e) => setHostQuery(e.target.value)}
+                          placeholder="Type to search hosts..."
+                          className="flex h-10 w-full rounded-md border border-input bg-background py-2 pr-3 pl-9 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        />
+                      </div>
+
+                      <div className="max-h-40 overflow-y-auto rounded-md border">
+                        {filteredHosts.length === 0 ? (
+                          <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                            no hosts found
+                          </p>
+                        ) : (
+                          <ul className="divide-y">
+                            {filteredHosts.map((h) => {
+                              const selected = field.value === h.id
+                              return (
+                                <li key={h.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => field.onChange(h.id)}
+                                    className={`flex w-full items-center justify-between px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/60 ${
+                                      selected
+                                        ? "bg-muted font-medium"
+                                        : constants.EMPTY_STRING
+                                    }`}
+                                  >
+                                    <span>
+                                      {h.name}{" "}
+                                      <span className="text-xs text-muted-foreground">
+                                        ({h.id})
+                                      </span>
+                                    </span>
+                                    {selected && (
+                                      <Check className="h-4 w-4 text-emerald-600" />
+                                    )}
+                                  </button>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="inline-flex h-10 flex-1 items-center justify-center rounded-md border px-4 text-sm font-medium hover:bg-accent"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!step2Valid}
+                    onClick={handleNextFromStep2}
+                    className="inline-flex h-10 flex-1 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Next
+                  </button>
+                </div>
+              </>
+            )}
+
+            {step === 3 && (
+              <>
+                <div className="rounded-md border p-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      Visitor Details
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      <Pencil className="h-3 w-3" /> Edit
+                    </button>
+                  </div>
+                  <dl className="mt-2 space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">Name</dt>
+                      <dd className="font-medium">{nameVal.trim()}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">Contact</dt>
+                      <dd className="font-medium">{contactVal.trim()}</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="rounded-md border p-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      Visit Details
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      <Pencil className="h-3 w-3" /> Edit
+                    </button>
+                  </div>
+                  <dl className="mt-2 space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">Purpose</dt>
+                      <dd className="font-medium">{purposeVal}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">Host</dt>
+                      <dd className="font-medium">
+                        {selectedHost
+                          ? `${selectedHost.name} (${selectedHost.id})`
+                          : hostIdVal}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="inline-flex h-10 flex-1 items-center justify-center rounded-md border px-4 text-sm font-medium hover:bg-accent"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex h-10 flex-1 items-center justify-center rounded-md bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700"
+                  >
+                    Submit → PENDING
+                  </button>
+                </div>
+              </>
+            )}
+          </form>
+        </Form>
       </section>
 
+      {/* Right: Status Board */}
       <section className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm lg:col-span-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
