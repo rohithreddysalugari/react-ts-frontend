@@ -24,3 +24,13 @@ type VisitRecord = {
   hostEmployee: string
   state: VisitState
 }
+
+type DriverRow = {
+  driverId: string
+  driverName: string
+  tripCount: number
+  ratings: Submission[]
+  ratingCount: number
+  avgRating: number | null
+  isLow: boolean
+}

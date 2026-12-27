@@ -10,6 +10,7 @@ import { TripFeedback } from "./components/trip-feedback"
 import { BusSeatGrid } from "./components/bus-seat-grid"
 import { AlertConsole } from "./components/alert-console"
 import { VisitorWizard } from "./components/visitor-wizard"
+import { Toaster } from "@/components/ui/sonner"
 
 const TITLES: Record<AssignmentId, string> = {
   A: "A — Trip Feedback UI",
@@ -46,6 +47,7 @@ export default function App() {
           </div>
         </main>
       </SidebarInset>
+      <Toaster position="top-right" richColors />
     </SidebarProvider>
   )
 }
