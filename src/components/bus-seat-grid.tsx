@@ -1,25 +1,20 @@
-import { useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState, useEffect } from "react"
 import { AlertTriangle, Check, Lock, X } from "lucide-react"
-
-type SeatOwner = "OTHER" | "ME" | null
-
-interface Seat {
-  seatNo: number
-  bookedBy: SeatOwner
-}
-
-const TOTAL_SEATS = 40
-const INITIAL_OTHER_SEATS = [3, 7, 8, 12, 15, 19, 22, 26, 30, 31, 34]
+import constants from "@/shared/constants"
 
 const createInitialSeats = (): Seat[] =>
-  Array.from({ length: TOTAL_SEATS }, (_, i) => ({
+  Array.from({ length: constants.TOTAL_SEATS }, (_, i) => ({
     seatNo: i + 1,
-    bookedBy: INITIAL_OTHER_SEATS.includes(i + 1) ? "OTHER" : null,
+    bookedBy: constants.INITIAL_OTHER_SEATS.includes(i + 1) ? "OTHER" : null,
   }))
 
 const SEAT_CONFIG: Record<
   "FREE" | "OTHER" | "ME",
-  { label: string; className: string; cue: string }
+  {
+    label: string
+    className: string
+    cue: string
+  }
 > = {
   FREE: {
     label: "Available",
@@ -44,21 +39,23 @@ const SEAT_CONFIG: Record<
 export const BusSeatGrid = () => {
   const [seats, setSeats] = useState<Seat[]>(createInitialSeats)
   const [fullBusBanner, setFullBusBanner] = useState(false)
-  const [hint, setHint] = useState<string>("")
+  const [hint, setHint] = useState("")
 
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastClickRef = useRef<{ seatNo: number; ts: number } | null>(null)
 
   const bookedCount = useMemo(
-    () => seats.filter((s) => s.bookedBy !== null).length,
+    () => seats.filter((seat) => seat.bookedBy !== null).length,
     [seats]
   )
 
   const mySeats = useMemo(
-    () => seats.filter((s) => s.bookedBy === "ME").map((s) => s.seatNo),
+    () =>
+      seats.filter((seat) => seat.bookedBy === "ME").map((seat) => seat.seatNo),
     [seats]
   )
 
-  const occupancyPct = (bookedCount / TOTAL_SEATS) * 100
+  const occupancyPct = (bookedCount / constants.TOTAL_SEATS) * 100
 
   const zone = useMemo(() => {
     if (occupancyPct <= 60) {
@@ -79,61 +76,99 @@ export const BusSeatGrid = () => {
     }
   }, [occupancyPct])
 
-  const showHint = (msg: string) => {
-    setHint(msg)
-    window.setTimeout(() => {
-      setHint((prev) => (prev === msg ? "" : prev))
-    }, 2200)
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) {
+        clearTimeout(hintTimerRef.current)
+      }
+    }
+  }, [])
+
+  const showHint = (message: string) => {
+    if (hintTimerRef.current !== null) {
+      clearTimeout(hintTimerRef.current)
+    }
+
+    setHint(message)
+
+    hintTimerRef.current = setTimeout(() => {
+      setHint("")
+      hintTimerRef.current = null
+    }, constants.HINT_DURATION)
   }
 
-  const handleSeatClick = (seat: Seat) => {
+  const clearHint = () => {
+    if (hintTimerRef.current !== null) {
+      clearTimeout(hintTimerRef.current)
+      hintTimerRef.current = null
+    }
+
+    setHint("")
+  }
+
+  const handleSeatClick = (seatNo: number) => {
     const now = Date.now()
     if (
       lastClickRef.current &&
-      lastClickRef.current.seatNo === seat.seatNo &&
+      lastClickRef.current.seatNo === seatNo &&
       now - lastClickRef.current.ts < 300
     ) {
       return
     }
-    lastClickRef.current = { seatNo: seat.seatNo, ts: now }
+    lastClickRef.current = { seatNo, ts: now }
 
-    if (seat.bookedBy === "OTHER") {
-      showHint(`Seat #${String(seat.seatNo).padStart(2, "0")} is unavailable.`)
+    clearHint()
+
+    const selectedSeat = seats.find((seat) => seat.seatNo === seatNo)
+    if (!selectedSeat) return
+
+    if (selectedSeat.bookedBy === "OTHER") {
+      showHint(`Seat #${String(seatNo).padStart(2, "0")} is unavailable.`)
       return
     }
 
-    if (seat.bookedBy === "ME") {
+    if (selectedSeat.bookedBy === "ME") {
+      setFullBusBanner(false)
       setSeats((prev) =>
-        prev.map((s) =>
-          s.seatNo === seat.seatNo ? { ...s, bookedBy: null } : s
+        prev.map((seat) =>
+          seat.seatNo === seatNo ? { ...seat, bookedBy: null } : seat
         )
       )
-      setFullBusBanner(false)
       return
     }
 
-    const nextPct = ((bookedCount + 1) / TOTAL_SEATS) * 100
-    if (nextPct > 99.5) {
+    const nextOccupancy = (bookedCount + 1) / constants.TOTAL_SEATS
+    if (nextOccupancy > constants.FULL_BUS_THRESHOLD) {
       setFullBusBanner(true)
       return
     }
 
     setSeats((prev) =>
-      prev.map((s) => (s.seatNo === seat.seatNo ? { ...s, bookedBy: "ME" } : s))
+      prev.map((seat) =>
+        seat.seatNo === seatNo ? { ...seat, bookedBy: "ME" } : seat
+      )
     )
   }
 
   const cancelMySeat = (seatNo: number) => {
     setSeats((prev) =>
-      prev.map((s) => (s.seatNo === seatNo ? { ...s, bookedBy: null } : s))
+      prev.map((seat) =>
+        seat.seatNo === seatNo && seat.bookedBy === "ME"
+          ? { ...seat, bookedBy: null }
+          : seat
+      )
     )
+
     setFullBusBanner(false)
   }
 
   const clearAllMySeats = () => {
     setSeats((prev) =>
-      prev.map((s) => (s.bookedBy === "ME" ? { ...s, bookedBy: null } : s))
+      prev.map((seat) =>
+        seat.bookedBy === "ME" ? { ...seat, bookedBy: null } : seat
+      )
     )
+
     setFullBusBanner(false)
   }
 
@@ -154,7 +189,7 @@ export const BusSeatGrid = () => {
             type="button"
             onClick={() => setFullBusBanner(false)}
             aria-label="Dismiss banner"
-            className="rounded p-1 hover:bg-red-100"
+            className="rounded p-1 hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-500"
           >
             <X className="h-4 w-4" />
           </button>
@@ -169,7 +204,8 @@ export const BusSeatGrid = () => {
                 Bus: Volvo-9 (BLR → Whitefield)
               </h2>
               <p className="text-sm text-muted-foreground">
-                {bookedCount}/{TOTAL_SEATS} booked ({occupancyPct.toFixed(1)}%)
+                {bookedCount}/{constants.TOTAL_SEATS} booked (
+                {occupancyPct.toFixed(1)}%)
               </p>
             </div>
             <span
@@ -179,7 +215,11 @@ export const BusSeatGrid = () => {
             </span>
           </div>
 
-          <div className="mt-6 grid h-[400px] grid-cols-4 gap-2.5 sm:grid-cols-8">
+          <div
+            role="group"
+            aria-label="Bus seat selection"
+            className="mt-6 grid grid-cols-4 gap-2.5 sm:grid-cols-8"
+          >
             {seats.map((seat) => {
               const stateKey =
                 seat.bookedBy === "OTHER"
@@ -194,8 +234,10 @@ export const BusSeatGrid = () => {
                   key={seat.seatNo}
                   type="button"
                   aria-label={`Seat ${seat.seatNo} — ${config.label}`}
-                  onClick={() => handleSeatClick(seat)}
-                  className={`flex h-12 flex-col items-center justify-center rounded-md border text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${config.className}`}
+                  aria-disabled={seat.bookedBy === "OTHER"}
+                  aria-pressed={seat.bookedBy === "ME"}
+                  onClick={() => handleSeatClick(seat.seatNo)}
+                  className={`flex h-12 min-w-0 flex-col items-center justify-center rounded-md border text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${config.className}`}
                 >
                   <span>{String(seat.seatNo).padStart(2, "0")}</span>
                   {stateKey === "ME" && <Check className="h-3 w-3" />}
@@ -209,6 +251,7 @@ export const BusSeatGrid = () => {
             <p
               className="mt-3 text-xs font-medium text-amber-700"
               role="status"
+              aria-live="polite"
             >
               {hint}
             </p>
@@ -250,7 +293,7 @@ export const BusSeatGrid = () => {
               Click any available seat on the grid to reserve it.
             </p>
           ) : (
-            <ul className="mt-4 flex-1 space-y-2 overflow-y-auto pr-1">
+            <ul className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
               {mySeats.map((seatNo) => (
                 <li
                   key={seatNo}
@@ -262,7 +305,8 @@ export const BusSeatGrid = () => {
                   <button
                     type="button"
                     onClick={() => cancelMySeat(seatNo)}
-                    className="rounded px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+                    aria-label={`Cancel seat ${seatNo}`}
+                    className="rounded px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500"
                   >
                     Cancel
                   </button>

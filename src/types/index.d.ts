@@ -34,3 +34,10 @@ type DriverRow = {
   avgRating: number | null
   isLow: boolean
 }
+
+type SeatOwner = "OTHER" | "ME" | null
+
+type Seat = {
+  seatNo: number
+  bookedBy: SeatOwner
+}
