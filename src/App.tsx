@@ -2,7 +2,6 @@ import { useState } from "react"
 import {
   SidebarInset,
   SidebarProvider,
-  SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { AppSidebar, type AssignmentId } from "@/components/app-sidebar"
 import { Separator } from "@/components/ui/separator"
