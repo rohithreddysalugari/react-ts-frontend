@@ -1,27 +1,9 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react"
+import { Loader2 } from "lucide-react"
+import { toast } from "sonner"
 import { DataTable } from "./data-table"
 import constants from "@/shared/constants"
-
-type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
-type Status = "OPEN" | "ESCALATED" | "AUTO_CLOSED" | "RESOLVED"
-type Source = "tracking-svc" | "billing-svc" | "auth-svc"
-
-interface HistoryEntry {
-  state: Status
-  ts: string
-  note?: string
-}
-
-interface AlertItem {
-  id: string
-  source: Source
-  severity: Severity
-  status: Status
-  createdAt: string
-  history: HistoryEntry[]
-}
 
 const SEVERITIES: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 const STATUSES: Status[] = ["OPEN", "ESCALATED", "AUTO_CLOSED", "RESOLVED"]
@@ -35,10 +17,17 @@ const SEVERITY_BADGE: Record<Severity, string> = {
 }
 
 const STATUS_BADGE: Record<Status, string> = {
-  OPEN: "bg-blue-100 text-blue-800",
-  ESCALATED: "bg-orange-100 text-orange-800",
-  AUTO_CLOSED: "bg-slate-200 text-slate-700",
-  RESOLVED: "bg-emerald-100 text-emerald-800",
+  OPEN: "bg-blue-600 text-white",
+  ESCALATED: "bg-orange-500 text-white",
+  AUTO_CLOSED: "bg-slate-400 text-white",
+  RESOLVED: "bg-emerald-600 text-white",
+}
+
+const TIMELINE_DOT: Record<Status, string> = {
+  OPEN: "bg-blue-600",
+  ESCALATED: "bg-orange-500",
+  AUTO_CLOSED: "bg-slate-400",
+  RESOLVED: "bg-emerald-600",
 }
 
 function generateMockAlerts(): AlertItem[] {
@@ -104,6 +93,14 @@ const mockSave = (shouldFail: boolean) =>
     }, 800)
   })
 
+const formatShortTs = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+
 export const AlertConsole = () => {
   const [alerts, setAlerts] = useState<AlertItem[]>(() => generateMockAlerts())
   const [selectedId, setSelectedId] = useState<string>("AL-042")
@@ -116,10 +113,8 @@ export const AlertConsole = () => {
   const [noteError, setNoteError] = useState<string>(constants.EMPTY_STRING)
   const [savingId, setSavingId] = useState<string | null>(null)
   const [simulateFailures, setSimulateFailures] = useState<boolean>(false)
-  const [toast, setToast] = useState<{
-    type: "error" | "success"
-    msg: string
-  } | null>(null)
+
+  const noteInputRef = useRef<HTMLTextAreaElement | null>(null)
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((a) => {
@@ -140,13 +135,6 @@ export const AlertConsole = () => {
     setStatusFilter("ALL")
     setSeverityFilter("ALL")
     setSourceFilter("ALL")
-  }
-
-  const showToast = (type: "error" | "success", msg: string) => {
-    setToast({ type, msg })
-    window.setTimeout(() => {
-      setToast((prev) => (prev?.msg === msg ? null : prev))
-    }, 3500)
   }
 
   const handleResolve = async (alert: AlertItem) => {
@@ -175,13 +163,12 @@ export const AlertConsole = () => {
     try {
       await mockSave(willFail)
       setNote(constants.EMPTY_STRING)
-      showToast("success", `${alert.id} marked as RESOLVED.`)
+      toast.success(`${alert.id} marked as RESOLVED.`)
     } catch (err) {
       setAlerts((prev) =>
         prev.map((a) => (a.id === alert.id ? previousSnapshot : a))
       )
-      showToast(
-        "error",
+      toast.error(
         err instanceof Error
           ? `${alert.id} rolled back: ${err.message}`
           : "Save failed; changes rolled back."
@@ -214,7 +201,7 @@ export const AlertConsole = () => {
         header: "Severity",
         cell: ({ row }) => (
           <span
-            className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+            className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
               SEVERITY_BADGE[row.original.severity]
             }`}
           >
@@ -227,7 +214,7 @@ export const AlertConsole = () => {
         header: "Status",
         cell: ({ row }) => (
           <span
-            className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+            className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
               STATUS_BADGE[row.original.status]
             }`}
           >
@@ -236,13 +223,28 @@ export const AlertConsole = () => {
         ),
       },
       {
-        accessorKey: "createdAt",
-        header: "Created",
-        cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">
-            {new Date(row.original.createdAt).toLocaleString()}
-          </span>
-        ),
+        id: "action",
+        header: constants.EMPTY_STRING,
+        cell: ({ row }) => {
+          const item = row.original
+          const resolvable =
+            item.status === "OPEN" || item.status === "ESCALATED"
+          if (!resolvable) return null
+          return (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setSelectedId(item.id)
+                setNoteError(constants.EMPTY_STRING)
+                setTimeout(() => noteInputRef.current?.focus(), 0)
+              }}
+              className="text-xs font-medium text-foreground hover:underline"
+            >
+              Resolve
+            </button>
+          )
+        },
       },
     ],
     []
@@ -253,59 +255,28 @@ export const AlertConsole = () => {
     (selectedAlert.status === "OPEN" || selectedAlert.status === "ESCALATED")
 
   return (
-    <div className="space-y-4">
-      {toast && (
-        <div
-          role="status"
-          className={`flex items-center justify-between rounded-md border px-4 py-2.5 text-sm ${
-            toast.type === "error"
-              ? "border-red-300 bg-red-50 text-red-800"
-              : "border-emerald-300 bg-emerald-50 text-emerald-800"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {toast.type === "error" ? (
-              <AlertCircle className="h-4 w-4 shrink-0" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-            )}
-            <span>{toast.msg}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+    <div className="overflow-hidden rounded-lg border bg-background shadow-sm">
+      <div className="bg-slate-800 px-5 py-3 text-sm font-semibold text-white">
+        Alert Console — Optimistic Resolution
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <section className="flex max-h-[640px] flex-col rounded-lg border bg-card p-5 text-card-foreground shadow-sm lg:col-span-8">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold tracking-tight">Alerts</h2>
-              <p className="text-xs text-muted-foreground">
-                Showing {filteredAlerts.length} of {alerts.length}
-              </p>
-            </div>
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={simulateFailures}
-                onChange={(e) => setSimulateFailures(e.target.checked)}
-              />
-              Simulate 20% save failure
-            </label>
+      <div className="grid gap-5 p-5 lg:grid-cols-12">
+        <section className="flex max-h-[600px] flex-col rounded-lg border bg-card p-5 text-card-foreground shadow-sm lg:col-span-8">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold tracking-tight">
+              Alerts ({alerts.length})
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Showing {filteredAlerts.length} of {alerts.length}
+            </p>
           </div>
 
-          <div className="mt-4 flex shrink-0 flex-wrap gap-2">
+          <div className="mt-3 flex shrink-0 flex-wrap gap-2">
             <select
               aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
             >
               <option value="ALL">Status: All</option>
               {STATUSES.map((s) => (
@@ -318,7 +289,7 @@ export const AlertConsole = () => {
               aria-label="Filter by severity"
               value={severityFilter}
               onChange={(e) => setSeverityFilter(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
             >
               <option value="ALL">Severity: All</option>
               {SEVERITIES.map((s) => (
@@ -331,7 +302,7 @@ export const AlertConsole = () => {
               aria-label="Filter by source"
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
             >
               <option value="ALL">Source: All</option>
               {SOURCES.map((s) => (
@@ -343,7 +314,7 @@ export const AlertConsole = () => {
             <button
               type="button"
               onClick={clearFilters}
-              className="h-9 rounded-md border px-3 text-xs font-medium hover:bg-accent"
+              className="h-8 rounded-md border px-3 text-xs font-medium hover:bg-accent"
             >
               Clear filters
             </button>
@@ -373,33 +344,30 @@ export const AlertConsole = () => {
           ) : (
             <div className="space-y-5">
               <div>
-                <div className="flex items-center justify-between">
-                  <h3 className="font-mono text-base font-bold">
-                    {selectedAlert.id}
-                  </h3>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_BADGE[selectedAlert.status]}`}
-                  >
-                    {selectedAlert.status}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Source: {selectedAlert.source} • Severity:{" "}
-                  {selectedAlert.severity}
+                <h3 className="text-base font-bold tracking-tight">
+                  {selectedAlert.id} — detail
+                </h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {selectedAlert.source} • {selectedAlert.severity}
                 </p>
               </div>
 
               <div>
-                <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  History Timeline
-                </h4>
+                <h4 className="text-xs font-bold">Timeline</h4>
                 <ol className="mt-3 space-y-3 border-l pl-4">
                   {selectedAlert.history.map((h, idx) => (
-                    <li key={`${h.state}-${idx}`} className="relative text-xs">
-                      <span className="absolute top-1 -left-[21px] h-2.5 w-2.5 rounded-full bg-primary" />
-                      <div className="font-semibold">{h.state}</div>
-                      <div className="text-muted-foreground">
-                        {new Date(h.ts).toLocaleString()}
+                    <li
+                      key={`${h.state}-${idx}`}
+                      className="relative flex flex-col text-xs"
+                    >
+                      <span
+                        className={`absolute top-1 -left-[21px] h-2.5 w-2.5 rounded-full ${TIMELINE_DOT[h.state]}`}
+                      />
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold">{h.state}</span>
+                        <span className="text-muted-foreground">
+                          {formatShortTs(h.ts)}
+                        </span>
                       </div>
                       {h.note && (
                         <p className="mt-1 rounded bg-muted px-2 py-1 text-foreground">
@@ -408,26 +376,30 @@ export const AlertConsole = () => {
                       )}
                     </li>
                   ))}
+                  {canResolve && (
+                    <li className="relative text-xs text-muted-foreground">
+                      <span className="absolute top-1 -left-[21px] h-2.5 w-2.5 rounded-full bg-slate-300" />
+                      RESOLVED? <span className="italic">pending</span>
+                    </li>
+                  )}
                 </ol>
               </div>
 
               {canResolve && (
                 <div className="space-y-2 border-t pt-4">
-                  <label
-                    htmlFor="resolve-note"
-                    className="text-xs font-semibold"
-                  >
-                    Resolution note <span className="text-red-500">*</span>
+                  <label htmlFor="resolve-note" className="text-xs font-bold">
+                    Resolution note (required)
                   </label>
                   <textarea
+                    ref={noteInputRef}
                     id="resolve-note"
-                    rows={3}
+                    rows={2}
                     value={note}
                     onChange={(e) => {
                       setNote(e.target.value)
                       setNoteError(constants.EMPTY_STRING)
                     }}
-                    placeholder="e.g. Restarted consumer group"
+                    placeholder="Restarted consumer group"
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   />
                   {noteError && (
@@ -437,7 +409,7 @@ export const AlertConsole = () => {
                     type="button"
                     disabled={savingId === selectedAlert.id}
                     onClick={() => handleResolve(selectedAlert)}
-                    className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                    className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     {savingId === selectedAlert.id ? (
                       <>
@@ -445,11 +417,29 @@ export const AlertConsole = () => {
                         Saving...
                       </>
                     ) : (
-                      "Resolve Alert"
+                      "Resolve"
                     )}
                   </button>
                 </div>
               )}
+
+              <div className="rounded-md border border-blue-200 bg-blue-50/70 p-3 text-xs">
+                <p className="font-bold text-blue-700">Optimistic update</p>
+                <p className="mt-1 text-slate-700">
+                  Row flips to RESOLVED instantly. If mock save fails:
+                </p>
+                <p className="font-medium text-red-600">
+                  roll back + show error toast.
+                </p>
+                <label className="mt-2.5 flex items-center gap-2 text-[11px] text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={simulateFailures}
+                    onChange={(e) => setSimulateFailures(e.target.checked)}
+                  />
+                  Simulate 20% save failure
+                </label>
+              </div>
             </div>
           )}
         </section>

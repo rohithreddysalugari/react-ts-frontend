@@ -41,3 +41,22 @@ type Seat = {
   seatNo: number
   bookedBy: SeatOwner
 }
+
+type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
+type Status = "OPEN" | "ESCALATED" | "AUTO_CLOSED" | "RESOLVED"
+type Source = "tracking-svc" | "billing-svc" | "auth-svc"
+
+type HistoryEntry = {
+  state: Status
+  ts: string
+  note?: string
+}
+
+type AlertItem = {
+  id: string
+  source: Source
+  severity: Severity
+  status: Status
+  createdAt: string
+  history: HistoryEntry[]
+}
